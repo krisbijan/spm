@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';"
+  />
+  <title>Stateless Vault — Local Deterministic Password Generator</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --input-bg: #0f172a;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --success: #22c55e;
+      --danger: #f43f5e;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+      line-height: 1.5;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.75rem;
+      box-shadow: 0 20px 35px rgba(0, 0, 0, 0.35);
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+
+    h1 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .badge-offline {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--success);
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+    }
+
+    .field {
+      margin-bottom: 1rem;
+    }
+
+    .site-row {
+      display: grid;
+      grid-template-columns: 1fr 96px;
+      gap: 0.65rem;
+      margin-bottom: 1rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="number"] {
+      width: 100%;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 0.95rem;
+      padding: 0.65rem 0.85rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    #master {
+      padding-right: 3.75rem;
+    }
+
+    input:focus {
+      border-color: var(--accent);
+    }
+
+    .toggle-btn {
+      position: absolute;
+      right: 0.5rem;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 0.78rem;
+      cursor: pointer;
+      padding: 0.3rem 0.45rem;
+      border-radius: 4px;
+    }
+
+    .toggle-btn:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .fingerprint {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      margin-top: 0.45rem;
+      min-height: 1.5rem;
+    }
+
+    .fp-placeholder {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .fp-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.45rem;
+      height: 1.45rem;
+      border-radius: 5px;
+      border: 1px solid;
+      font-size: 0.8rem;
+    }
+
+    .fp-hex {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-left: 0.25rem;
+    }
+
+    .fixed-spec {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 1.15rem;
+    }
+
+    .actions {
+      display: flex;
+      gap: 0.6rem;
+    }
+
+    button.primary {
+      flex: 1;
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border: none;
+      border-radius: 8px;
+      padding: 0.72rem 1rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      color: #fff;
+    }
+
+    button.primary:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    button.secondary {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.72rem 0.9rem;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    button.secondary:hover {
+      color: var(--text);
+      border-color: var(--muted);
+    }
+
+    .output-box {
+      margin-top: 1.25rem;
+      padding: 0.85rem;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: none;
+    }
+
+    .output-box.visible {
+      display: block;
+    }
+
+    .output-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .password-display {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 1rem;
+      word-break: break-all;
+      color: var(--accent);
+    }
+
+    .copy-btn {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 6px;
+      padding: 0.4rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .copy-btn:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.25);
+    }
+
+    .copy-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .status-text {
+      margin-top: 0.5rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .error {
+      color: var(--danger);
+      font-size: 0.82rem;
+      margin-top: 0.75rem;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>Stateless Vault</h1>
+      <span class="badge-offline">CSP Locked · Zero Network</span>
+    </header>
+
+    <form id="vault-form" autocomplete="off">
+      <div class="site-row">
+        <div>
+          <label for="site">Site (domain)</label>
+          <input
+            type="text"
+            id="site"
+            placeholder="github.com"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+          />
+        </div>
+        <div>
+          <label for="counter">Counter</label>
+          <input
+            type="number"
+            id="counter"
+            inputmode="numeric"
+            value="1"
+            min="1"
+            max="999999"
+            step="1"
+            required
+          />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="login">Login (optional)</label>
+        <input
+          type="text"
+          id="login"
+          placeholder="you@example.com"
+          autocapitalize="none"
+          spellcheck="false"
+        />
+      </div>
+
+      <div class="field">
+        <label for="master">Master Password</label>
+        <div class="input-wrap">
+          <input
+            type="password"
+            id="master"
+            placeholder="Never stored or transmitted"
+            required
+          />
+          <button
+            type="button"
+            class="toggle-btn"
+            id="toggle-master"
+            aria-pressed="false"
+            aria-label="Show master password"
+          >Show</button>
+        </div>
+        <div class="fingerprint" id="fingerprint" title="Visual verification of your master password">
+          <span class="fp-placeholder">Type master password to verify fingerprint</span>
+        </div>
+      </div>
+
+      <div class="fixed-spec">Fixed output: 24 chars · a-z A-Z 0-9 !@#</div>
+
+      <div class="actions">
+        <button type="submit" class="primary" id="generate-btn">Generate &amp; Copy</button>
+        <button type="button" class="secondary" id="clear-btn">Wipe</button>
+      </div>
+
+      <div class="error" id="error-msg" role="alert"></div>
+    </form>
+
+    <section class="output-box" id="output-box" aria-live="polite">
+      <div class="output-row">
+        <span class="password-display" id="password-output"></span>
+        <button type="button" class="copy-btn" id="copy-btn">Copy</button>
+      </div>
+      <div class="status-text" id="status-text"></div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // LessPass v2 Fixed-Rule Engine (max safe length: 35 for 256-bit entropy)
+    // =========================================================================
+    const FIXED_LENGTH = 24;
+    const FIXED_RULES = ['lowercase', 'uppercase', 'digits', 'symbols'];
+    const CHARACTER_SUBSETS = {
+      lowercase: 'abcdefghijklmnopqrstuvwxyz',
+      uppercase: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+      digits: '0123456789',
+      symbols: '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~'
+    };
+
+    function hasWebCrypto() {
+      return Boolean(window.crypto && window.crypto.subtle);
+    }
+
+    async function calcEntropy(site, login, masterPassword, counter) {
+      const enc = new TextEncoder();
+      const salt = enc.encode(site + login + Number(counter).toString(16));
+
+      const keyMaterial = await crypto.subtle.importKey(
+        'raw',
+        enc.encode(masterPassword),
+        { name: 'PBKDF2' },
+        false,
+        ['deriveBits']
+      );
+
+      const derivedBits = await crypto.subtle.deriveBits(
+        {
+          name: 'PBKDF2',
+          salt: salt,
+          iterations: 100000,
+          hash: 'SHA-256'
+        },
+        keyMaterial,
+        256
+      );
+
+      const hex = Array.from(new Uint8Array(derivedBits))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+
+      return BigInt('0x' + hex);
+    }
+
+    function consumeEntropy(generatedPassword, quotient, setOfCharacters, maxLength) {
+      const base = BigInt(setOfCharacters.length);
+      while (generatedPassword.length < maxLength) {
+        const remainder = quotient % base;
+        quotient = quotient / base;
+        generatedPassword += setOfCharacters[Number(remainder)];
+      }
+      return { value: generatedPassword, entropy: quotient };
+    }
+
+    function getOneCharPerRule(entropy) {
+      let oneCharPerRule = '';
+      for (const rule of FIXED_RULES) {
+        const res = consumeEntropy('', entropy, CHARACTER_SUBSETS[rule], 1);
+        oneCharPerRule += res.value;
+        entropy = res.entropy;
+      }
+      return { value: oneCharPerRule, entropy };
+    }
+
+    function insertStringPseudoRandomly(generatedPassword, entropy, str) {
+      for (let i = 0; i < str.length; i++) {
+        if (generatedPassword.length === 0) {
+          generatedPassword = str[i];
+          continue;
+        }
+        const len = BigInt(generatedPassword.length);
+        const remainder = entropy % len;
+        entropy = entropy / len;
+        const pos = Number(remainder);
+        generatedPassword =
+          generatedPassword.slice(0, pos) + str[i] + generatedPassword.slice(pos);
+      }
+      return generatedPassword;
+    }
+
+    function renderPassword(entropy) {
+      if (FIXED_LENGTH < 5 || FIXED_LENGTH > 35) {
+        throw new Error('FIXED_LENGTH must be between 5 and 35 for 256-bit entropy.');
+      }
+      const setOfCharacters = FIXED_RULES.map((r) => CHARACTER_SUBSETS[r]).join('');
+      const base = consumeEntropy(
+        '',
+        entropy,
+        setOfCharacters,
+        FIXED_LENGTH - FIXED_RULES.length
+      );
+      const extras = getOneCharPerRule(base.entropy);
+      return insertStringPseudoRandomly(base.value, extras.entropy, extras.value);
+    }
+
+    // =========================================================================
+    // UI & Master Password Typo-Check Fingerprint
+    // =========================================================================
+    const form = document.getElementById('vault-form');
+    const siteInput = document.getElementById('site');
+    const loginInput = document.getElementById('login');
+    const counterInput = document.getElementById('counter');
+    const masterInput = document.getElementById('master');
+    const toggleMasterBtn = document.getElementById('toggle-master');
+    const fingerprintEl = document.getElementById('fingerprint');
+    const outputBox = document.getElementById('output-box');
+    const passwordOutput = document.getElementById('password-output');
+    const copyBtn = document.getElementById('copy-btn');
+    const clearBtn = document.getElementById('clear-btn');
+    const statusText = document.getElementById('status-text');
+    const errorMsg = document.getElementById('error-msg');
+    const genBtn = document.getElementById('generate-btn');
+
+    let currentPassword = '';
+    let clearTimer = null;
+    let copyTimer = null;
+    let fpRequestId = 0;
+    let genRequestId = 0;
+    let activeGenId = 0;
+    let didCopyToClipboard = false;
+
+    async function copyDerivedPassword(passwordPromise) {
+      if (!navigator.clipboard) return false;
+
+      // Initiate clipboard write synchronously within the user gesture (Safari/iOS safe)
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
+        try {
+          const blobPromise = passwordPromise.then(
+            (pw) => new Blob([pw], { type: 'text/plain' })
+          );
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'text/plain': blobPromise })
+          ]);
+          return true;
+        } catch {
+          // Fall through to writeText fallback
+        }
+      }
+
+      if (navigator.clipboard.writeText) {
+        try {
+          const pw = await passwordPromise;
+          await navigator.clipboard.writeText(pw);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      return false;
+    }
+
+    async function updateFingerprint(masterPassword) {
+      const reqId = ++fpRequestId;
+
+      if (!masterPassword) {
+        fingerprintEl.innerHTML =
+          '<span class="fp-placeholder">Type master password to verify fingerprint</span>';
+        return;
+      }
+
+      if (!hasWebCrypto()) {
+        fingerprintEl.innerHTML =
+          '<span class="fp-placeholder">Fingerprint unavailable (requires HTTPS or localhost)</span>';
+        return;
+      }
+
+      try {
+        const enc = new TextEncoder();
+        const key = await crypto.subtle.importKey(
+          'raw',
+          enc.encode(masterPassword.normalize('NFC')),
+          { name: 'HMAC', hash: 'SHA-256' },
+          false,
+          ['sign']
+        );
+        if (reqId !== fpRequestId) return;
+
+        const sig = new Uint8Array(
+          await crypto.subtle.sign('HMAC', key, enc.encode(''))
+        );
+        if (reqId !== fpRequestId) return;
+
+        const colors = ['#38bdf8', '#f472b6', '#34d399', '#fbbf24', '#a78bfa', '#fb7185', '#22d3ee', '#f97316'];
+        const icons = ['◆', '●', '▲', '■', '★', '⬟', '✚', '❖'];
+
+        const badges = [0, 1, 2]
+          .map((i) => {
+            const byte = sig[i];
+            const color = colors[byte % colors.length];
+            const icon = icons[(byte >> 3) % icons.length];
+            return `<span class="fp-badge" style="color:${color};border-color:${color}40;background:${color}15">${icon}</span>`;
+          })
+          .join('');
+
+        const hexTag = Array.from(sig.slice(0, 3))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('')
+          .toUpperCase();
+
+        fingerprintEl.innerHTML = `${badges}<span class="fp-hex">#${hexTag}</span>`;
+      } catch {
+        if (reqId === fpRequestId) {
+          fingerprintEl.innerHTML =
+            '<span class="fp-placeholder">Fingerprint unavailable in this environment</span>';
+        }
+      }
+    }
+
+    function clearOutput() {
+      clearTimeout(clearTimer);
+      clearTimeout(copyTimer);
+      currentPassword = '';
+      copyBtn.disabled = false;
+      copyBtn.textContent = 'Copy';
+      outputBox.classList.remove('visible');
+      passwordOutput.textContent = '';
+      statusText.textContent = '';
+    }
+
+    [siteInput, loginInput, counterInput].forEach((el) => {
+      el.addEventListener('input', () => {
+        showError('');
+        clearOutput();
+      });
+    });
+
+    counterInput.addEventListener(
+      'wheel',
+      (e) => {
+        if (document.activeElement === counterInput) {
+          e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+
+    masterInput.addEventListener('input', () => {
+      showError('');
+      clearOutput();
+      updateFingerprint(masterInput.value);
+    });
+
+    toggleMasterBtn.addEventListener('click', () => {
+      const hidden = masterInput.type === 'password';
+      masterInput.type = hidden ? 'text' : 'password';
+      toggleMasterBtn.textContent = hidden ? 'Hide' : 'Show';
+      toggleMasterBtn.setAttribute('aria-pressed', String(hidden));
+      toggleMasterBtn.setAttribute(
+        'aria-label',
+        hidden ? 'Hide master password' : 'Show master password'
+      );
+    });
+
+    function showError(msg) {
+      errorMsg.textContent = msg;
+      errorMsg.style.display = msg ? 'block' : 'none';
+    }
+
+    function wipeAll() {
+      ++genRequestId;
+      activeGenId = 0;
+      genBtn.disabled = false;
+      genBtn.textContent = 'Generate & Copy';
+      clearOutput();
+      form.reset();
+      masterInput.type = 'password';
+      toggleMasterBtn.textContent = 'Show';
+      toggleMasterBtn.setAttribute('aria-pressed', 'false');
+      toggleMasterBtn.setAttribute('aria-label', 'Show master password');
+      showError('');
+      updateFingerprint('');
+
+      if (didCopyToClipboard && navigator.clipboard && navigator.clipboard.writeText) {
+        didCopyToClipboard = false;
+        navigator.clipboard.writeText('').catch(() => {});
+      }
+    }
+
+    clearBtn.addEventListener('click', wipeAll);
+
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) wipeAll();
+    });
+
+    window.addEventListener('beforeunload', () => {
+      currentPassword = '';
+      form.reset();
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (activeGenId !== 0) return;
+      showError('');
+
+      if (!hasWebCrypto()) {
+        showError('Web Crypto API requires HTTPS (GitHub Pages) or localhost.');
+        return;
+      }
+
+      const site = siteInput.value.trim().normalize('NFC');
+      const login = loginInput.value.trim().normalize('NFC');
+      const rawCounter = counterInput.value.trim();
+      const master = masterInput.value.normalize('NFC');
+
+      if (!site) {
+        showError('Site domain cannot be blank.');
+        return;
+      }
+
+      if (!/^[1-9]\d{0,5}$/.test(rawCounter)) {
+        showError('Counter must be a whole number between 1 and 999999.');
+        return;
+      }
+
+      const counter = Number(rawCounter);
+      const reqId = ++genRequestId;
+      activeGenId = reqId;
+      genBtn.disabled = true;
+      genBtn.textContent = 'Deriving...';
+
+      const derivationPromise = (async () => {
+        const entropy = await calcEntropy(site, login, master, counter);
+        if (reqId !== genRequestId) {
+          throw new Error('ABORTED');
+        }
+        return renderPassword(entropy);
+      })();
+
+      const copyPromise = copyDerivedPassword(derivationPromise);
+
+      try {
+        const derived = await derivationPromise;
+        if (reqId !== genRequestId) return;
+
+        const copied = await copyPromise;
+        if (reqId !== genRequestId) return;
+
+        currentPassword = derived;
+        passwordOutput.textContent = currentPassword;
+        copyBtn.disabled = false;
+        outputBox.classList.add('visible');
+
+        if (copied) {
+          didCopyToClipboard = true;
+          copyBtn.textContent = 'Copied';
+          statusText.textContent = 'Copied to clipboard. Auto-wipes from screen in 30s.';
+          clearTimeout(copyTimer);
+          copyTimer = setTimeout(() => {
+            copyBtn.textContent = 'Copy';
+          }, 2000);
+        } else {
+          copyBtn.textContent = 'Copy';
+          statusText.textContent = 'Derived locally (auto-copy blocked—click Copy). Auto-wipes in 30s.';
+        }
+
+        clearTimeout(clearTimer);
+        clearTimer = setTimeout(() => {
+          currentPassword = '';
+          passwordOutput.textContent = '••••••••••••••••••••••••';
+          copyBtn.disabled = true;
+          statusText.textContent = 'Cleared from view for safety.';
+        }, 30000);
+      } catch (err) {
+        if (err.message !== 'ABORTED' && reqId === genRequestId) {
+          showError('Derivation failed: ' + err.message);
+        }
+      } finally {
+        if (activeGenId === reqId) {
+          activeGenId = 0;
+          genBtn.disabled = false;
+          genBtn.textContent = 'Generate & Copy';
+        }
+      }
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      if (!currentPassword) return;
+
+      if (!navigator.clipboard || !navigator.clipboard.writeText) {
+        showError('Clipboard access unavailable in this browser context. Select and copy manually.');
+        return;
+      }
+
+      try {
+        await navigator.clipboard.writeText(currentPassword);
+        didCopyToClipboard = true;
+        copyBtn.textContent = 'Copied';
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          copyBtn.textContent = 'Copy';
+        }, 2000);
+      } catch {
+        showError('Clipboard write blocked by browser permissions. Copy manually.');
+      }
+    });
+  </script>
+</body>
+</html>
